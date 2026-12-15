@@ -1,5 +1,17 @@
 name: Run nf-test
 on:
+  # Every push to main/dev (e.g. a direct `git push` without a PR) runs every CI-runnable
+  # test; pull requests only run the tests affected by their changes (see NFT_CHANGED_SINCE).
+  push:
+    branches:
+      - main
+      - dev
+    paths-ignore:
+      - "docs/**"
+      - "**/meta.yml"
+      - "**/*.md"
+      - "**/*.png"
+      - "**/*.svg"
   pull_request:
     paths-ignore:
       - "docs/**"
@@ -25,6 +37,11 @@ env:
   # local `nf-test test --profile +docker` on a machine set up per docs/software-setup.md.
   NFT_TAGS: "no_licensed_software"
   NFT_WORKDIR: "~"
+  # Which tests to run. On a pull request, HEAD^ is the base branch (the PR is checked out as
+  # a merge commit), so only tests touched by the PR run. Anything else -- a push (which may
+  # carry several commits, or rewrite history), a release, a manual run -- runs every tagged
+  # test: HEAD^ there would only cover the last commit of the push.
+  NFT_CHANGED_SINCE: ${{ github.event_name == 'pull_request' && 'HEAD^' || '' }}
   NXF_ANSI_LOG: false
   NXF_SINGULARITY_CACHEDIR: ${{ github.workspace }}/.singularity
   NXF_SINGULARITY_LIBRARYDIR: ${{ github.workspace }}/.singularity
@@ -56,6 +73,7 @@ jobs:
         with:
           max_shards: 7
           tags: ${{ env.NFT_TAGS }}
+          changed_since: ${{ env.NFT_CHANGED_SINCE }}
 
       - name: debug
         run: |
@@ -72,9 +90,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJson(needs.nf-test-changes.outputs.shard) }}
-        # docker only: it is the one container profile this pipeline supports -- every
-        # module but FASTA_QC ships only a docker image, so conda cannot run them (see
-        # docs/usage.md, -profile).
+        # docker only. conda cannot run this pipeline: every module but FASTA_QC ships only a
+        # docker image (see docs/usage.md, -profile). singularity/apptainer run those same
+        # images and are supported, but are tested locally, not here -- adding `singularity`
+        # here would double the CI jobs (the nf-test action already installs apptainer for it).
         profile: [docker]
         NXF_VER:
           - "25.10.4"
@@ -100,6 +119,7 @@ jobs:
           shard: ${{ matrix.shard }}
           total_shards: ${{ env.TOTAL_SHARDS }}
           tags: ${{ env.NFT_TAGS }}
+          changed_since: ${{ env.NFT_CHANGED_SINCE }}
 
       - name: Report test status
         if: ${{ always() }}

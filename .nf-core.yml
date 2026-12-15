@@ -13,6 +13,7 @@ lint:
     - .github/PULL_REQUEST_TEMPLATE.md
     - assets/email_template.txt
     - docs/README.md
+    - .github/workflows/linting.yml # adds a push trigger for main/dev
   nextflow_config:
     - manifest.name
     - manifest.homePage

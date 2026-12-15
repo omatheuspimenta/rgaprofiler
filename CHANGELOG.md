@@ -5,6 +5,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## v0.2.1dev - [2026-10-02]
 
+### `Added`
+
+- **Singularity/Apptainer support (`-profile singularity` / `-profile apptainer`).** The same GHCR images now run under Singularity/Apptainer, which run them read-only. Changed for that engine only:
+  - DeepLoc2 and DeepTMHMM stage their weights in the task directory instead of symlinking them into `/opt`.
+  - `RGA_CLASSIFY` and `RGA_REPORT` pass `UV_NO_CACHE=1` so `uv` doesn't write its cache under `/opt`.
+  - The profiles forward `CUDA_VISIBLE_DEVICES`/`CUDA_DEVICE_ORDER`, the GPU slot `bin/gpu_lock.sh` picks, through `envWhitelist`. Nextflow starts Singularity with a cleared environment, so without this every GPU task would use the first GPU.
+  - The profiles raise the image pull timeout to 2h.
+
+  Docker runs execute exactly the same commands as before. The `-profile test` output matches `-profile docker` file for file, apart from timestamps and InterProScan's row order, which also differ between two Docker runs. See `docs/usage.md`, "Singularity / Apptainer".
+
 ### `Changed`
 
 - **CI runs only the tests that don't need the license-gated software.** InterProScan's database and the DeepLoc2/SignalP6/DeepTMHMM weights live under the git-ignored `softwares/` and can't be distributed, so every test using them failed on GitHub's runners (8 of 22 on the `v0.1.0` release, failing 6 of the 7 shards on the pinned Nextflow version). The 14 tests that run without them (FASTA_QC, the six `*_MERGE` modules, DeepCoil2, Phobius, InterProScan's mock-database test and the resource-sizing probe) are now tagged `no_licensed_software`, and `nf-test.yml` runs only that tag. The other 8, including the full pipeline test, still run locally with `nf-test test --profile +docker` (see `docs/CONTRIBUTING.md`). Checked locally in a clean clone without `softwares/`: 14/14 pass on every shard with Nextflow 25.10.4 and 26.04.6.

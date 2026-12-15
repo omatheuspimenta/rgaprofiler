@@ -26,6 +26,14 @@ process DEEPLOC2 {
     // CPUs leaves the output unchanged (a real 300-sequence chunk gave a byte-identical
     // CSV at 6 vs 64 threads, 689s vs 669s). The GPU path is left exactly as it was.
     def cpu_threads = task.ext.use_gpu ? '' : "export OMP_NUM_THREADS=${task.cpus}"
+    // Singularity/Apptainer run the image read-only, so the symlink into /opt/deeploc2 below
+    // can't be created there. Instead, run a task-local copy of the (source-only, ~60K)
+    // DeepLoc2 package with the staged models linked inside it, first on PYTHONPATH:
+    // same code and weights, pkg_resources just resolves them from the copy. Docker still
+    // runs the exact original line.
+    def link_models = workflow.containerEngine in ['singularity', 'apptainer'] ?
+        "mkdir -p deeploc2_pkg && cp -r /opt/deeploc2/DeepLoc2 deeploc2_pkg/ && rm -rf deeploc2_pkg/DeepLoc2/models && ln -sfn \$(realpath ${deeploc2_models}) deeploc2_pkg/DeepLoc2/models && export PYTHONPATH=\"\$PWD/deeploc2_pkg\${PYTHONPATH:+:\$PYTHONPATH}\"" :
+        "ln -sfn \$(realpath ${deeploc2_models}) /opt/deeploc2/DeepLoc2/models"
     """
     mkdir -p results/
 
@@ -40,7 +48,7 @@ process DEEPLOC2 {
     # are both resolved from fixed, code-relative locations (pkg_resources /
     # \$TORCH_HOME) rather than a CLI flag -- symlink the staged inputs there
     # instead of baking the license-gated/oversized weights into the image.
-    ln -sfn \$(realpath ${deeploc2_models}) /opt/deeploc2/DeepLoc2/models
+    ${link_models}
     export TORCH_HOME=\$(realpath ${torch_cache})
     ${cpu_threads}
 

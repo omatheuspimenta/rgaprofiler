@@ -95,6 +95,7 @@ nextflow_process {
                     .join(SIGNALP6.out.predictions.map { meta, files -> [meta, files.find { it.toString().contains('_predictions.txt') }] })
                     .join(DEEPLOC2.out.predictions)
                     .join(DEEPCOIL2.out.results_dir)
+                    .map { row -> row + [[ num_blocks: null, fasta_qc_chunk_size: 5000, n_chunks: 1, use_gpu: 'auto', gpu_used: false ]] }
                 """
             }
         }

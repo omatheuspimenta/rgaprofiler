@@ -598,14 +598,16 @@ Use this parameter to choose a configuration profile. Profiles can give configur
 Several generic profiles are bundled with the pipeline which instruct the pipeline to use software packaged using different methods (Docker, Singularity, Podman, Shifter, Charliecloud, Apptainer, Conda) - see below.
 
 > [!IMPORTANT]
-> **This pipeline is built for and tested with `-profile docker`.** Every tool this pipeline
-> wraps (DeepCoil2, Phobius, InterProScan, DeepLoc2, SignalP6, DeepTMHMM, `rga_classify`) ships
-> as a public, pre-built Docker image on GHCR (`ghcr.io/omatheuspimenta/...`) — Docker pulls
-> these automatically, so there is nothing to build yourself. Conda is **not** supported for
-> this pipeline: only `FASTA_QC` declares a conda environment, so `-profile conda` will fail on
-> every other step. Singularity/Podman/Apptainer/Charliecloud can in principle pull the same
-> public images (they all understand plain Docker/OCI images), but that path has not been
-> validated for this pipeline — Docker is the one to reach for.
+> **This pipeline is built for and tested with `-profile docker` and `-profile singularity`
+> (or `-profile apptainer`).** Every tool this pipeline wraps (DeepCoil2, Phobius,
+> InterProScan, DeepLoc2, SignalP6, DeepTMHMM, `rga_classify`) ships as a public, pre-built
+> Docker image on GHCR (`ghcr.io/omatheuspimenta/...`) — Docker pulls these automatically,
+> and Singularity/Apptainer pull the same images and convert them on first use (see
+> [Singularity / Apptainer](#singularity--apptainer) below), so there is nothing to build
+> yourself. Conda is **not** supported for this pipeline: only `FASTA_QC` declares a conda
+> environment, so `-profile conda` will fail on every other step. Podman/Charliecloud can in
+> principle pull the same public images, but that path has not been validated for this
+> pipeline.
 
 The pipeline also dynamically loads configurations from [https://github.com/nf-core/configs](https://github.com/nf-core/configs) when it runs, making multiple config profiles for various institutional clusters available at run time. For more information and to check if your system is supported, please see the [nf-core/configs documentation](https://github.com/nf-core/configs#documentation).
 
@@ -628,7 +630,7 @@ If `-profile` is not specified, the pipeline will run locally and expect all sof
 - `docker`
   - A generic configuration profile to be used with [Docker](https://docker.com/)
 - `singularity`
-  - A generic configuration profile to be used with [Singularity](https://sylabs.io/docs/)
+  - A generic configuration profile to be used with [Singularity](https://sylabs.io/docs/). Supported and tested; see [Singularity / Apptainer](#singularity--apptainer).
 - `podman`
   - A generic configuration profile to be used with [Podman](https://podman.io/)
 - `shifter`
@@ -636,7 +638,7 @@ If `-profile` is not specified, the pipeline will run locally and expect all sof
 - `charliecloud`
   - A generic configuration profile to be used with [Charliecloud](https://charliecloud.io/)
 - `apptainer`
-  - A generic configuration profile to be used with [Apptainer](https://apptainer.org/)
+  - A generic configuration profile to be used with [Apptainer](https://apptainer.org/). Supported and tested; see [Singularity / Apptainer](#singularity--apptainer).
 - `wave`
   - A generic configuration profile to enable [Wave](https://seqera.io/wave/) containers. Use together with one of the above.
 - `conda`
@@ -653,6 +655,50 @@ If `-profile` is not specified, the pipeline will run locally and expect all sof
   - This pipeline-specific profile (not part of the standard nf-core set) is a convenience shortcut for `--use_gpu true` — equivalent to passing that flag directly. Prefer `--use_gpu auto|true|false` (default `auto`; see the main [`README.md`](../README.md)) for anything beyond a quick default-on toggle.
 - `long_running`
   - This pipeline-specific profile (not part of the standard nf-core set) raises every process's time budget to 1–10 days, sized for a real, full-scale proteome rather than the small test dataset. Slow steps (InterProScan, SignalP6, …) can otherwise be killed for running "too long" on real data. Add it alongside your other profiles, e.g. `-profile docker,long_running` — no config file editing needed. See `conf/long_running.config` if you need to raise the numbers even further.
+
+### Singularity / Apptainer
+
+On machines without Docker (typically HPC clusters), use `-profile singularity` (or
+`-profile apptainer`) wherever this documentation says `-profile docker`, for example:
+
+```bash
+export NXF_SINGULARITY_CACHEDIR=/path/to/shared/singularity_cache   # NXF_APPTAINER_CACHEDIR for -profile apptainer
+
+nextflow run . \
+    -profile singularity,test \
+    --interproscan_db /path/to/interproscan-5.XX-YY.0 \
+    --outdir results_test
+```
+
+It runs the same public GHCR images as `-profile docker`; everything else (parameters,
+`softwares/`, GPU detection, outputs) works the same way. Things to know:
+
+- **Images are converted on first use.** Each image is pulled from GHCR and converted into a
+  `.img` (SIF) file — about 12GB in total, several minutes per large image (DeepCoil2,
+  DeepLoc2, DeepTMHMM). Set `NXF_SINGULARITY_CACHEDIR` (or `NXF_APPTAINER_CACHEDIR`) to a
+  shared, persistent location so this happens once, not once per run directory (the
+  default is `work/singularity/`). The profiles raise Nextflow's pull timeout to 2 hours for
+  these large images. On a cluster whose compute nodes have no internet access, run the
+  pipeline once on a node that does (or `singularity pull` the images into that directory
+  yourself, using the same file names) before submitting jobs.
+- **Transient pull errors.** A pull that dies with a registry error (e.g.
+  `PROTOCOL_ERROR; received from peer`) is a network hiccup: re-run with `-resume`.
+- **Use your system's Singularity/Apptainer.** Some conda environments that install Nextflow
+  also install an old, non-setuid `singularity` (3.x) that shadows the system one on `PATH`;
+  on hosts that restrict unprivileged user namespaces (e.g. Ubuntu 24.04) it fails with
+  `Converting SIF file to temporary sandbox... Failed to create container process: Operation not permitted`.
+  Check with `which -a singularity` and make sure the system binary comes first.
+- **File locations.** `--softwares_dir`, `--interproscan_db`, your FASTA files and `--outdir`
+  can live anywhere on the host: the profiles enable `autoMounts`, so Nextflow binds the
+  paths each task needs into its container.
+- **GPU.** GPU-capable tasks get `--nv` instead of Docker's `--gpus all`, automatically; the
+  host only needs the NVIDIA driver (no NVIDIA Container Toolkit). The GPU slot each task is
+  given (see [Resource sizing and GPU sharing](#resource-sizing-and-gpu-sharing)) is
+  forwarded into the container through `envWhitelist`.
+- **Read-only images.** Unlike Docker, Singularity/Apptainer run images read-only. The
+  DeepLoc2, DeepTMHMM, `RGA_CLASSIFY` and `RGA_REPORT` modules handle this themselves (they
+  stage their model weights and caches in the task directory instead of under `/opt`), so
+  nothing needs to be configured; their results are the same as with Docker.
 
 ### `-resume`
 

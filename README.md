@@ -7,6 +7,7 @@
 [![Nextflow](https://img.shields.io/badge/version-%E2%89%A525.10.4-green?style=flat&logo=nextflow&logoColor=white&color=%230DC09D&link=https%3A%2F%2Fnextflow.io)](https://www.nextflow.io/)
 [![nf-core template version](https://img.shields.io/badge/nf--core_template-4.1.0-green?style=flat&logo=nfcore&logoColor=white&color=%2324B064&link=https%3A%2F%2Fnf-co.re)](https://github.com/nf-core/tools/releases/tag/4.1.0)
 [![run with docker](https://img.shields.io/badge/run%20with-docker-0db7ed?labelColor=000000&logo=docker)](https://www.docker.com/)
+[![run with singularity](https://img.shields.io/badge/run%20with-singularity-1d355c.svg?labelColor=000000)](https://sylabs.io/docs/)
 
 ## Introduction
 
@@ -58,7 +59,7 @@ Install [Nextflow](https://www.nextflow.io/docs/latest/install.html) (`>=25.10.4
 nextflow -version
 ```
 
-### 3. Install Docker
+### 3. Install Docker (or Singularity/Apptainer)
 
 Install [Docker](https://docs.docker.com/get-docker/) and make sure it's running:
 
@@ -66,7 +67,9 @@ Install [Docker](https://docs.docker.com/get-docker/) and make sure it's running
 docker info
 ```
 
-This pipeline's tools ship as ready-to-use public Docker images on GHCR — Docker pulls them automatically the first time each is needed, so there is nothing to build yourself. `-profile docker` is the only container profile this pipeline is built and tested with (see [`docs/usage.md`](docs/usage.md#-profile) for why the others aren't recommended).
+This pipeline's tools ship as ready-to-use public Docker images on GHCR — Docker pulls them automatically the first time each is needed, so there is nothing to build yourself. The pipeline is built and tested with `-profile docker` and `-profile singularity`/`-profile apptainer` (see [`docs/usage.md`](docs/usage.md#-profile) for why the others aren't recommended).
+
+No Docker (e.g. on an HPC cluster)? Use [Singularity](https://sylabs.io/docs/) or [Apptainer](https://apptainer.org/) instead: it runs the same images. Replace `-profile docker` with `-profile singularity` (or `-profile apptainer`) in every command below, and read [Singularity / Apptainer](docs/usage.md#singularity--apptainer) first: it explains where the converted images are cached and how to reuse them between runs.
 
 ### 4. Download the license-gated software (all four, every time)
 

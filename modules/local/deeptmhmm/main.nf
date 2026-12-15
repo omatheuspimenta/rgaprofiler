@@ -31,6 +31,13 @@ process DEEPTMHMM {
     def predict = threads ?
         "python -c \"import os, sys; os.cpu_count = lambda: ${threads}; sys.argv = ['predict.py', '--fasta', '\${task_dir}/${fasta}', '--output-dir', '\${task_dir}/results']; exec(compile(open('predict.py').read(), 'predict.py', 'exec'))\"" :
         "python predict.py --fasta \"\${task_dir}/${fasta}\" --output-dir \"\${task_dir}/results\""
+    // Singularity/Apptainer run the image read-only, so the weights can't be symlinked into
+    // /opt/deeptmhmm. Instead, mirror /opt/deeptmhmm into a task-local directory of
+    // symlinks, link the weights in there and run predict.py from it: same code and weights,
+    // resolved from the CWD exactly as before. Docker still runs the exact original lines.
+    def ro_image = workflow.containerEngine in ['singularity', 'apptainer']
+    def code_dir = ro_image ? '"\${task_dir}/deeptmhmm_code"' : '/opt/deeptmhmm'
+    def set_task_dir = ro_image ? 'task_dir=\$PWD && mkdir deeptmhmm_code && ln -s /opt/deeptmhmm/* deeptmhmm_code/' : 'task_dir=\$PWD'
     """
     # Nextflow's docker profile runs containers as the host UID, which has no
     # passwd entry in the image and thus no \$HOME -- point it at the task work
@@ -38,7 +45,7 @@ process DEEPTMHMM {
     # ~/.config/matplotlib.
     export HOME=\$PWD
     export MPLCONFIGDIR=\$PWD
-    task_dir=\$PWD
+    ${set_task_dir}
 
     # predict.py resolves its 8 weight files (5 CV checkpoints + 3 ESM1b files)
     # by bare relative filename in the CWD, with no --model-dir-style override
@@ -47,11 +54,11 @@ process DEEPTMHMM {
     for f in deeptmhmm_cv_0.model deeptmhmm_cv_1.model deeptmhmm_cv_2.model \\
              deeptmhmm_cv_3.model deeptmhmm_cv_4.model esm_model_args.pt \\
              esm_model_alphabet.pt esm_model_state_dict.pt; do
-        ln -sfn "\$(realpath "\${task_dir}/${deeptmhmm_weights}/\${f}")" /opt/deeptmhmm/\${f}
+        ln -sfn "\$(realpath "\${task_dir}/${deeptmhmm_weights}/\${f}")" ${code_dir}/\${f}
     done
 
     # predict.py also creates --output-dir itself and errors if it already exists.
-    cd /opt/deeptmhmm
+    cd ${code_dir}
     ${predict}
     cd "\${task_dir}"
 

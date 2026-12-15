@@ -8,6 +8,10 @@ process RGA_REPORT {
     // already has both in its uv-managed venv (see docker/rga_classify/Dockerfile).
     container 'ghcr.io/omatheuspimenta/rga_classify:0.0.2'
     // container 'rga_classify:baseline' // local dev build
+    // Singularity/Apptainer run the image read-only, and `uv run` otherwise fails to open its
+    // cache (UV_CACHE_DIR, baked under /opt/rga_classify). UV_NO_CACHE makes it use a temporary
+    // one instead; the image's pre-built .venv is still what runs. Not set for Docker.
+    containerOptions "${ workflow.containerEngine in ['singularity', 'apptainer'] ? '--env UV_NO_CACHE=1' : '' }"
 
     input:
     tuple val(meta), path(rga_predictions_tsv), path(rga_summary_tsv), path(versions_yml)

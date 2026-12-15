@@ -122,10 +122,22 @@ docker run --rm --gpus all -u $(id -u):$(id -g) -v "$(pwd)/softwares/SignalP6":/
 '
 ```
 
+With Singularity/Apptainer instead of Docker (this needs only the NVIDIA driver; the container
+already runs as you, so no `-u` is needed):
+
+```bash
+apptainer exec --nv -B "$(pwd)/softwares/SignalP6":/data docker://ghcr.io/omatheuspimenta/signalp6:6.0h bash -c '
+    cp -r /data/signalp-6-package/models /data/signalp-6-package/models_gpu &&
+    signalp6_convert_models gpu /data/signalp-6-package/models_gpu
+'
+```
+
+(`singularity exec ...` works the same way.)
+
 This copies the CPU weights and converts the copy, so the original `models/` stays as it
-is and CPU runs keep working. (`-u $(id -u):$(id -g)` lets the container write into your
-`softwares/` folder.) If you forget this step on a GPU machine, the pipeline stops before
-starting and prints this same command.
+is and CPU runs keep working. (In the Docker command, `-u $(id -u):$(id -g)` lets the container
+write into your `softwares/` folder.) If you forget this step on a GPU machine, the pipeline
+stops before starting and prints the Docker version of this command.
 
 ### DeepLoc 2
 
