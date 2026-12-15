@@ -3,7 +3,7 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## v0.2.1dev - [2026-10-02]
+## v0.2.1 - [2026-12-15]
 
 ### `Added`
 
@@ -13,12 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The profiles forward `CUDA_VISIBLE_DEVICES`/`CUDA_DEVICE_ORDER`, the GPU slot `bin/gpu_lock.sh` picks, through `envWhitelist`. Nextflow starts Singularity with a cleared environment, so without this every GPU task would use the first GPU.
   - The profiles raise the image pull timeout to 2h.
 
-  Docker runs execute exactly the same commands as before. The `-profile test` output matches `-profile docker` file for file, apart from timestamps and InterProScan's row order, which also differ between two Docker runs. See `docs/usage.md`, "Singularity / Apptainer".
+  Docker runs execute exactly the same commands as before. The `-profile test` output matches `-profile docker` file for file, apart from timestamps and InterProScan's row order, which also differ between two Docker runs. This holds on CPU and on GPU: with `--use_gpu true` (Singularity) and the default `--use_gpu auto` (Apptainer), all four GPU tools ran on the GPU, and every RGA table matched the Docker GPU run byte for byte. The only other difference is DeepCoil2 scores varying in the third decimal, which is normal between GPU runs. See `docs/usage.md`, "Singularity / Apptainer".
 
 ### `Changed`
 
 - **CI runs only the tests that don't need the license-gated software.** InterProScan's database and the DeepLoc2/SignalP6/DeepTMHMM weights live under the git-ignored `softwares/` and can't be distributed, so every test using them failed on GitHub's runners (8 of 22 on the `v0.1.0` release, failing 6 of the 7 shards on the pinned Nextflow version). The 14 tests that run without them (FASTA_QC, the six `*_MERGE` modules, DeepCoil2, Phobius, InterProScan's mock-database test and the resource-sizing probe) are now tagged `no_licensed_software`, and `nf-test.yml` runs only that tag. The other 8, including the full pipeline test, still run locally with `nf-test test --profile +docker` (see `docs/CONTRIBUTING.md`). Checked locally in a clean clone without `softwares/`: 14/14 pass on every shard with Nextflow 25.10.4 and 26.04.6.
-- **CI tests `-profile docker` only.** On pull requests into `main` the nf-test matrix also ran `conda` and `singularity`, which can't work here: every module except FASTA_QC ships only a docker image, and `docker` is the one profile the pipeline supports (`docs/usage.md`).
+- **CI tests `-profile docker` only.** On pull requests into `main` the nf-test matrix also ran `conda` and `singularity`. `conda` can't work, because every module except FASTA_QC ships only a docker image (`docs/usage.md`). `singularity` and `apptainer` run those same images and are supported (see `Added`), but they are tested locally instead, to keep the number of CI jobs down.
+- **CI also runs on every push to `main` and `dev`,** not only on pull requests and releases, so a direct `git push` is tested too. `nf-test.yml` and `linting.yml` gained a `push` trigger. A push runs all 14 CI tests, while a pull request still runs only the tests its changes affect. `--changed-since HEAD^` is no longer hardcoded in `.github/actions/get-shards` and `.github/actions/nf-test`: it would only have covered the last commit of a push of several commits. `.github/workflows/linting.yml` is listed in `.nf-core.yml` as a file allowed to differ from the nf-core template.
 - Formatting only, no content changes: prettier (table alignment, YAML quote style), trailing whitespace and missing final newlines in the pipeline's own files.
 
 ### `Fixed`
@@ -26,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`nf-core linting` failed.**
   - The pre-commit job (`prek`) reformatted vendored upstream tool code under `docker/`. That code is baked into versioned images, so `docker/` is now excluded from the prettier, trailing-whitespace and end-of-file hooks (the large-file and merge-conflict checks still cover it).
   - `nf-core pipelines lint` failed its `nf_test_content` check on `tests/resources.nf.test`, a resource-sizing probe with no `outdir` or `versions.yml`, and on `tests/nextflow.config`, which has no `pipelines_testdata_base_path` because the test data is bundled under `tests/testdata/`. Both are now listed as exceptions in `.nf-core.yml`.
-- **The pipeline version now matches its release tags.** The `v0.1.0` release still declared `1.0.0dev` in `nextflow.config` (`manifest.version`), `.nf-core.yml` and `ro-crate-metadata.json`, so its runs reported themselves as `1.0.0dev`, including in `pipeline_info/` and the `pipeline_version` field of `run_metadata.json`. All three now say `0.2.1dev`.
+- **The pipeline version now matches its release tags.** The `v0.1.0` release still declared `1.0.0dev` in `nextflow.config` (`manifest.version`), `.nf-core.yml` and `ro-crate-metadata.json`, so its runs reported themselves as `1.0.0dev`, including in `pipeline_info/` and the `pipeline_version` field of `run_metadata.json`. All three now say `0.2.1`.
+- **The `RGA_REPORT` nf-test failed** before it reached `RGA_REPORT`. Its `setup` block still fed `RGA_CLASSIFY` the old seven-element input, without the run-settings map `RGA_CLASSIFY` has taken as its last input since `v0.1.0`, so Nextflow rejected it. The test now passes the same map as `RGA_CLASSIFY`'s own test, and passes with `-profile docker`. The pipeline itself was not affected.
 
 ## v0.1.0 - [2026-10-02]
 
